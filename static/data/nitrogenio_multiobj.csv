@@ -1,0 +1,16 @@
+modo,fonte_N,BDO_flux,Biomass_flux,viavel
+A_growth_floor→maxBDO,ammonium,0.0,0.0,0
+A_growth_floor→maxBDO,glutamate,0.0,0.0,0
+A_growth_floor→maxBDO,urea,0.0,0.0,0
+B_BDO≥0.0,ammonium,0.0,0.9258552865966773,1
+B_BDO≥0.0,glutamate,0.0,0.9258552865966462,1
+B_BDO≥0.0,urea,1.1403778163830439e-16,0.0,1
+B_BDO≥10.0,ammonium,10.0,0.6579832511344539,1
+B_BDO≥10.0,glutamate,10.0,0.9258552865965375,1
+B_BDO≥10.0,urea,10.0,0.0,1
+B_BDO≥2.5,ammonium,2.5,0.9034835777387609,1
+B_BDO≥2.5,glutamate,2.5,0.9258552865966551,1
+B_BDO≥2.5,urea,2.5,0.0,1
+B_BDO≥5.0,ammonium,5.0,0.8237102937636378,1
+B_BDO≥5.0,glutamate,5.0,0.9258552865966566,1
+B_BDO≥5.0,urea,5.0,0.0,1

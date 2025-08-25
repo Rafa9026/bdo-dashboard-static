@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<title>BDO Dashboard — Versão Estática</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  body{font-family:Arial, sans-serif;background:#f8fafc;margin:0;color:#111827}
+  header{background:#0f172a;color:#fff;padding:20px}
+  main{max-width:1200px;margin:0 auto;padding:20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px}
+  .card h2{margin:0 0 10px 0}
+  img{width:100%;border:1px solid #e5e7eb;border-radius:8px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{border:1px solid #e5e7eb;padding:8px 10px;text-align:center}
+  th{background:#f3f4f6}
+  .muted{color:#6b7280;font-size:12px}
+  .wide{grid-column:1 / -1}
+  .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  .btn{display:inline-block;padding:6px 10px;border-radius:8px;border:1px solid #e5e7eb;background:#f3f4f6;text-decoration:none;color:#111827;cursor:pointer}
+  .btn:hover{background:#e5e7eb}
+  @media (max-width:1023px){.grid{grid-template-columns:1fr}}
+</style>
+<!-- PapaParse para ler CSV no navegador -->
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+</head>
+<body>
+<header><h1>BDO Dashboard — Versão Estática</h1></header>
+<main>
+
+  <section class="grid">
+    <div class="card"><h2>Pareto – Multiobjetivo por Fonte de Carbono</h2>
+      <img src="./static/pareto_multi_fonte.png" alt="pareto_multi_fonte">
+      <div class="muted">static/pareto_multi_fonte.png</div>
+    </div>
+
+    <div class="card"><h2>Barras – Condições Viáveis</h2>
+      <img src="./static/barras_bdo_viavel.png" alt="barras_bdo_viavel">
+      <div class="muted">static/barras_bdo_viavel.png</div>
+    </div>
+
+    <div class="card"><h2>Nitrogênio — Crescimento vs Piso de BDO</h2>
+      <img src="./static/grafico_fontesN_growth_vs_BDOfloor.png" alt="N growth vs BDO floor">
+      <div class="muted">static/grafico_fontesN_growth_vs_BDOfloor.png</div>
+    </div>
+
+    <div class="card"><h2>Nitrogênio — Heatmap</h2>
+      <img src="./static/grafico_fontesN_heatmap.png" alt="N heatmap">
+      <div class="muted">static/grafico_fontesN_heatmap.png</div>
+    </div>
+  </section>
+
+  <!-- Top-K -->
+  <section class="card wide">
+    <h2>Top-K Condições (BDO alto com crescimento acima do limiar)</h2>
+    <div class="controls">
+      <label>K: <input id="k" type="number" min="1" max="100" value="10"></label>
+      <label>Limiar de crescimento (% do máx.): <input id="growth_pct" type="number" min="0" max="100" step="1" value="50"></label>
+      <label>BDO mínimo: <input id="min_bdo" type="number" step="0.01" value="0.01"></label>
+      <button class="btn" id="apply">Aplicar filtros</button>
+      <button class="btn" id="downloadTopK">Baixar CSV (Top-K)</button>
+    </div>
+    <table id="topkTable"><thead></thead><tbody></tbody></table>
+  </section>
+
+  <!-- Tabelas completas dos CSVs -->
+  <section class="card wide">
+    <h2>Tabelas</h2>
+
+    <div class="card">
+      <h3>resultados_bdo</h3>
+      <table id="tbl_resultados"><thead></thead><tbody></tbody></table>
+      <div class="muted"><a href="./static/data/resultados_bdo.csv">Baixar CSV</a></div>
+    </div>
+
+    <div class="card">
+      <h3>multiobj_bdo</h3>
+      <table id="tbl_multiobj"><thead></thead><tbody></tbody></table>
+      <div class="muted"><a href="./static/data/multiobj_bdo.csv">Baixar CSV</a></div>
+    </div>
+
+    <div class="card">
+      <h3>condicoes_viaveis</h3>
+      <table id="tbl_condicoes"><thead></thead><tbody></tbody></table>
+      <div class="muted"><a href="./static/data/condicoes_viaveis.csv">Baixar CSV</a></div>
+    </div>
+
+    <div class="card">
+      <h3>nitrogenio_multiobj</h3>
+      <table id="tbl_nitrogenio"><thead></thead><tbody></tbody></table>
+      <div class="muted"><a href="./static/data/nitrogenio_multiobj.csv">Baixar CSV</a></div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+const URLS = {
+  multiobj: "./static/data/multiobj_bdo.csv",
+  resultados: "./static/data/resultados_bdo.csv",
+  condicoes: "./static/data/condicoes_viaveis.csv",
+  nitrogenio: "./static/data/nitrogenio_multiobj.csv",
+};
+
+let dataMulti = [];
+
+function toNum(v){ const x=parseFloat(v); return isNaN(x)?0:x; }
+function toBool(v){ const s=String(v||"").toLowerCase(); return ["1","true","t","yes","y"].includes(s); }
+
+function normalizeMulti(rows){
+  return rows.map(o=>{
+    const n={};
+    for(const [k,v] of Object.entries(o)){
+      const lc=k.toLowerCase();
+      if(lc.startsWith("fonte") && lc.includes("carbon")) n.fonte_carbono=v;
+      else if(lc.includes("bdo_min")) n.BDO_min_imposto=toNum(v);
+      else if((lc.includes("bdo") && lc.includes("realiz"))||(lc.includes("fluxo_bdo")&&lc.includes("real"))) n.fluxo_BDO_realizado=toNum(v);
+      else if((lc.includes("biomassa")&&(lc.includes("result")||lc.includes("secund")))||(lc.includes("fluxo_biomassa")&&lc.includes("result"))) n.fluxo_biomassa_resultante=toNum(v);
+      else if(lc.includes("viavel")) n.viavel=toBool(v);
+    }
+    if(n.viavel===undefined) n.viavel=true;
+    return n;
+  });
+}
+
+function computeTopK(rows,k,gpct,minBDO){
+  if(!rows.length) return [];
+  const maxG = Math.max(...rows.map(r=>r.fluxo_biomassa_resultante||0),0);
+  const floor = (gpct/100)*maxG;
+  const out = rows.filter(r=> r.viavel && r.fluxo_BDO_realizado>=minBDO && r.fluxo_biomassa_resultante>=floor)
+                  .sort((a,b)=> b.fluxo_BDO_realizado-a.fluxo_BDO_realizado || (b.fluxo_biomassa_resultante||0)-(a.fluxo_biomassa_resultante||0))
+                  .slice(0,k);
+  return out;
+}
+
+function renderTable(elId, rows){
+  const thead=document.querySelector(`#${elId} thead`);
+  const tbody=document.querySelector(`#${elId} tbody`);
+  thead.innerHTML=""; tbody.innerHTML="";
+  if(!rows.length){ thead.innerHTML="<tr><th>Sem dados</th></tr>"; return; }
+  const cols=Object.keys(rows[0]);
+  thead.innerHTML="<tr>"+cols.map(c=>`<th>${c}</th>`).join("")+"</tr>";
+  rows.forEach(r=>{
+    const tr=document.createElement("tr");
+    cols.forEach(c=>{ const td=document.createElement("td"); td.textContent=r[c]; tr.appendChild(td); });
+    tbody.appendChild(tr);
+  });
+}
+
+function loadCSV(url, cb){
+  Papa.parse(url, {download:true, header:true,
+    complete: res => cb(res.data.filter(r=>Object.keys(r).length)),
+    error: err => { console.error("CSV error", url, err); cb([]); }
+  });
+}
+
+// carrega todos
+loadCSV(URLS.multiobj, rows=>{
+  dataMulti = normalizeMulti(rows);
+  renderTable("topkTable", computeTopK(dataMulti,10,50,0.01));
+  renderTable("tbl_multiobj", rows);
+});
+loadCSV(URLS.resultados, rows=> renderTable("tbl_resultados", rows));
+loadCSV(URLS.condicoes, rows=> renderTable("tbl_condicoes", rows));
+loadCSV(URLS.nitrogenio, rows=> renderTable("tbl_nitrogenio", rows));
+
+// filtros Top-K
+document.getElementById("apply").addEventListener("click", ()=>{
+  const k = parseInt(document.getElementById("k").value||10);
+  const g = parseFloat(document.getElementById("growth_pct").value||50);
+  const m = parseFloat(document.getElementById("min_bdo").value||0.01);
+  renderTable("topkTable", computeTopK(dataMulti, k, g, m));
+});
+document.getElementById("downloadTopK").addEventListener("click", ()=>{
+  const k = parseInt(document.getElementById("k").value||10);
+  const g = parseFloat(document.getElementById("growth_pct").value||50);
+  const m = parseFloat(document.getElementById("min_bdo").value||0.01);
+  const rows = computeTopK(dataMulti, k, g, m);
+  if(!rows.length){ alert("Nada para baixar."); return; }
+  const cols=Object.keys(rows[0]);
+  const csv=[cols.join(",")].concat(rows.map(r=>cols.map(c=>r[c]).join(","))).join("
+");
+  const blob=new Blob([csv],{type:"text/csv"}), url=URL.createObjectURL(blob);
+  const a=document.createElement("a"); a.href=url; a.download="topk.csv"; a.click(); URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>
+
